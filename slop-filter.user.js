@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Slop Filter
 // @namespace    https://github.com/re-ovo/x-slop-filter
-// @version      0.1.0
+// @version      0.2.0
 // @description  本地过滤 X 时间线与回复，参与社区反馈
 // @match        https://x.com/*
 // @match        https://www.x.com/*
@@ -118,12 +118,14 @@
   }
   var css = document.createElement("style");
   css.textContent = `
-.xsf-off > :not(.xsf-placeholder){display:none!important}
+.xsf-off > :not(.xsf-placeholder),.xsf-gone{display:none!important}
 .xsf-placeholder,#xsf-menu,#xsf-toast{font:15px/20px "TwitterChirp",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;box-sizing:border-box}
 .xsf-placeholder{position:relative;z-index:2;display:flex;align-items:center;gap:10px;padding:10px 16px;color:#71767b;font-size:14px}
 .xsf-placeholder span{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .xsf-placeholder button,#xsf-menu button,button.xsf-icon{appearance:none;border:0;background:transparent;font:inherit;cursor:pointer;color:inherit}
-.xsf-placeholder .xsf-expand{color:#1d9bf0;white-space:nowrap;font-weight:600}
+.xsf-placeholder .xsf-expand,.xsf-placeholder .xsf-appeal{white-space:nowrap;font-weight:600}
+.xsf-placeholder .xsf-expand{color:#1d9bf0}
+.xsf-placeholder button:disabled{opacity:.5;cursor:default}
 button.xsf-icon{display:inline-flex;position:relative;align-items:center;justify-content:center;z-index:2;flex:none;box-sizing:border-box;padding:0;border-radius:50%;width:32px;height:32px;margin:-8px 0;color:var(--xsf-muted,#71767b);transition:background .16s,color .16s}
 button.xsf-icon[data-status="warn"]{color:#e19500}
 button.xsf-icon[data-status="active"]{color:#1d9bf0}
@@ -217,6 +219,24 @@ button.xsf-icon:hover,button.xsf-icon:focus-visible{background:rgba(29,155,240,.
     for (const id of opened) if (id.startsWith(handle + "/")) opened.delete(id);
     close();
     scan();
+    if (state === "blocked") toast("已屏蔽 · 可在作者主页或油猴菜单中恢复");
+  }
+  var voteLabels = {
+    bad: "AI 垃圾内容",
+    good: "正常内容",
+    undo: "撤销本条反馈"
+  };
+  async function submit(uid, handle, post, vote) {
+    const id = uid + "/" + post, label = voteLabels[vote];
+    try {
+      await request("/api/vote", { uid, handle, post, vote });
+      votes[id] = vote === "undo" ? "" : label;
+      if (vote === "good") opened.add(id);
+      scan();
+      toast(vote === "undo" ? "已撤销反馈" : "反馈已记录 · " + label);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "提交失败");
+    }
   }
   function feedback(b, handle, post, uid, collapse) {
     close();
@@ -247,22 +267,11 @@ button.xsf-icon:hover,button.xsf-icon:focus-visible{background:rgba(29,155,240,.
         })
       );
     if (uid)
-      for (const [vote, label] of [
-        ["bad", "AI 垃圾内容"],
-        ["good", "正常内容"],
-        ["undo", "撤销本条反馈"]
-      ]) {
+      for (const vote of ["bad", "good", "undo"]) {
         menu.append(
-          button(label, async () => {
+          button(voteLabels[vote], () => {
             close();
-            try {
-              await request("/api/vote", { uid, handle, post, vote });
-              votes[id] = vote === "undo" ? "" : label;
-              scan();
-              toast(vote === "undo" ? "已撤销反馈" : "反馈已记录 · " + label);
-            } catch (e) {
-              toast(e instanceof Error ? e.message : "提交失败");
-            }
+            void submit(uid, handle, post, vote);
           })
         );
       }
@@ -289,6 +298,9 @@ button.xsf-icon:hover,button.xsf-icon:focus-visible{background:rgba(29,155,240,.
     const l = snapshot.rules[key];
     return Object.hasOwn(snapshot.rules, key) && Object.hasOwn(severity, l) ? l : "normal";
   }
+  function onAuthorPage(handle) {
+    return location.pathname.split("/")[1].toLowerCase() === handle;
+  }
   function apply(article) {
     const old = article.querySelector(
       ":scope > .xsf-placeholder, .xsf-icon[data-version]"
@@ -296,7 +308,7 @@ button.xsf-icon:hover,button.xsf-icon:focus-visible{background:rgba(29,155,240,.
     const author = resolveAuthor(article);
     if (!author) {
       old?.remove();
-      article.classList.remove("xsf-off");
+      article.classList.remove("xsf-off", "xsf-gone");
       return;
     }
     const { handle, post, uid } = author;
@@ -306,6 +318,7 @@ button.xsf-icon:hover,button.xsf-icon:focus-visible{background:rgba(29,155,240,.
     const byPost = severity[single] > severity[authorLevel];
     const l = state === "blocked" ? "hide" : state === "allowed" ? "normal" : byPost ? single : authorLevel;
     const collapsed = (l === "hide" || l === "fold") && !opened.has(id);
+    article.classList.toggle("xsf-gone", l === "hide" && collapsed && !onAuthorPage(handle));
     const version = [id, handle, state, l, collapsed, byPost, votes[id]].join(":");
     const more = moreButton(article);
     article.classList.toggle("xsf-off", collapsed);
@@ -350,7 +363,17 @@ button.xsf-icon:hover,button.xsf-icon:focus-visible{background:rgba(29,155,240,.
       apply(article);
     });
     expand.className = "xsf-expand";
-    placeholder.append(summary, expand, trigger);
+    placeholder.append(summary, expand);
+    if (uid && l === "fold" && votes[id] !== voteLabels.good) {
+      const appeal = button("误判", (b) => {
+        b.disabled = true;
+        void submit(uid, handle, post, "good").finally(() => b.disabled = false);
+      });
+      appeal.className = "xsf-appeal";
+      appeal.title = "反馈为正常内容并展开";
+      placeholder.append(appeal);
+    }
+    placeholder.append(trigger);
     article.append(placeholder);
   }
   function scan() {
