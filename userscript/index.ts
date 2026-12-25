@@ -80,21 +80,70 @@ async function sync(force = false) {
 
 const css = document.createElement("style");
 css.textContent = `
-.xsf-off > :not(.xsf-bar){display:none!important}
-.xsf-bar,#xsf-menu,#xsf-toast{font:13px/1.5 -apple-system,BlinkMacSystemFont,sans-serif;box-sizing:border-box}
-.xsf-bar{position:relative;z-index:2;display:flex;align-items:center;gap:8px;justify-content:flex-end;color:#778a96;padding:2px 12px}
-.xsf-bar.xsf-note{padding:9px 14px;background:#82989e10;flex-wrap:wrap}
-.xsf-bar span{margin-right:auto}
-.xsf-bar button,#xsf-menu button{color:inherit;border:0;background:transparent;font:inherit;cursor:pointer;padding:3px 8px;border-radius:7px}
-.xsf-bar button:hover,#xsf-menu button:hover{background:#0e998d16;color:#109d8e}
-#xsf-menu,#xsf-toast{position:fixed;z-index:2147483646;border-radius:15px;box-shadow:0 6px 32px #06192636}
-#xsf-menu{width:218px;background:#fff;color:#1d3238;display:grid;padding:9px;border:1px solid #8798a531}
-#xsf-menu button{padding:9px;text-align:left;font-size:14px}
-#xsf-menu strong{padding:5px 9px;color:#148377;overflow-wrap:anywhere}
-#xsf-toast{background:#122a2c;color:white;left:50%;transform:translateX(-50%);bottom:64px;padding:12px 20px}
-@media(prefers-color-scheme:dark){#xsf-menu{background:#18242c;color:#eef6fa}}
+.xsf-off > :not(.xsf-placeholder){display:none!important}
+.xsf-placeholder,#xsf-menu,#xsf-toast{font:15px/20px "TwitterChirp",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;box-sizing:border-box}
+.xsf-placeholder{position:relative;z-index:2;display:flex;align-items:center;gap:10px;padding:10px 16px;color:#71767b;font-size:14px}
+.xsf-placeholder span{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xsf-placeholder button,#xsf-menu button,button.xsf-icon{appearance:none;border:0;background:transparent;font:inherit;cursor:pointer;color:inherit}
+.xsf-placeholder .xsf-expand{color:#1d9bf0;white-space:nowrap;font-weight:600}
+button.xsf-icon{display:inline-flex;position:relative;align-items:center;justify-content:center;z-index:2;flex:none;box-sizing:border-box;padding:0;border-radius:50%;width:32px;height:32px;margin:-8px 0;color:var(--xsf-muted,#71767b);transition:background .16s,color .16s}
+button.xsf-icon[data-status="warn"]{color:#e19500}
+button.xsf-icon[data-status="active"]{color:#1d9bf0}
+button.xsf-icon:hover,button.xsf-icon:focus-visible{background:rgba(29,155,240,.1);color:#1d9bf0}
+.xsf-icon svg{display:block;width:16px;height:16px;pointer-events:none}
+#xsf-menu,#xsf-toast{position:fixed;z-index:2147483646}
+#xsf-menu{width:min(258px,calc(100vw - 12px));max-height:calc(100dvh - 12px);overflow:auto;background:#fff;color:#0f1419;display:flex;flex-direction:column;border-radius:16px;box-shadow:0 0 15px #65778633,0 0 3px 1px #65778626}
+#xsf-menu[data-theme=dark]{background:#000;color:#e7e9ea;box-shadow:0 0 15px #ffffff28,0 0 3px 1px #ffffff24}
+#xsf-menu[data-theme=dim]{background:#15202b;color:#f7f9f9;box-shadow:0 0 15px #8899aa42,0 0 3px 1px #8899aa33}
+#xsf-menu button{padding:12px 16px;text-align:left;font-size:15px;font-weight:650;display:flex;align-items:center;gap:12px;flex:none}
+#xsf-menu button:hover,#xsf-menu button:focus-visible{background:color-mix(in srgb,currentColor 6%,transparent)}
+#xsf-menu strong{padding:14px 16px 0;overflow-wrap:anywhere}
+#xsf-menu small{padding:1px 16px 10px;opacity:.7;font-size:13px;border-bottom:1px solid #8899aa40}
+#xsf-menu svg{flex:none;width:19px;height:19px}
+#xsf-toast{background:#1d9bf0;color:#fff;left:50%;transform:translateX(-50%);bottom:64px;padding:12px 18px;border-radius:6px}
 `;
 document.head.append(css);
+
+const paths: Record<string, string> = {
+  filter: "M2.5 4h19L14 13v5.5L10 21v-8Z",
+  "复制作者 ID": "M9 9h12v12H9zM15 6V3H3v12h3",
+  "AI 垃圾内容": "M5 21V4q4-3 8 0t8 0v10q-4 3-8 0t-8 0",
+  正常内容: "M3 12l6 6L21 6",
+  撤销本条反馈: "M9 4 3 10l6 6M4 10h10a7 7 0 0 1 7 7v2",
+  仅自己屏蔽此作者: "M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM5.5 5.5l13 13",
+  始终显示此作者: "M2 12Q12-3 22 12 12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+  恢复社区设置: "M4 4v6h6M4 10a8.5 8.5 0 1 1 0 5",
+  收起内容: "M5 15l7-7 7 7",
+};
+
+function icon(name: string) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(svg.namespaceURI, "path");
+  path.setAttribute("d", paths[name]);
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "2");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  svg.append(path);
+  return svg;
+}
+
+function moreButton(article: HTMLElement) {
+  const candidates = article.querySelectorAll<HTMLElement>(
+    'use[href="#icon-more-dots-hor"],button[aria-label="更多"],button[aria-label="More"]',
+  );
+  for (const node of candidates) {
+    const more = node.closest("button");
+    if (
+      more?.closest(selector) === article &&
+      !more.closest('[data-testid="quoteTweet"],[role="group"]')
+    )
+      return more;
+  }
+}
 
 function button(label: string, click: (b: HTMLButtonElement) => void) {
   const b = document.createElement("button");
@@ -127,7 +176,13 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") close();
 });
 
-window.addEventListener("scroll", close, true);
+window.addEventListener(
+  "scroll",
+  (e) => {
+    if (e.target !== menu) close();
+  },
+  true,
+);
 
 function edit(handle: string, state: Personal[string] | "auto") {
   personal = GM_getValue<Personal>("personal", {});
@@ -139,10 +194,20 @@ function edit(handle: string, state: Personal[string] | "auto") {
   scan();
 }
 
-function feedback(b: HTMLElement, handle: string, post: string, uid?: string) {
+function feedback(
+  b: HTMLElement,
+  handle: string,
+  post: string,
+  uid: string | undefined,
+  collapse: () => void,
+) {
   close();
   menu = document.createElement("div");
   menu.id = "xsf-menu";
+  menu.setAttribute("role", "dialog");
+  menu.setAttribute("aria-label", "Slop Filter");
+  const bg = getComputedStyle(document.body).backgroundColor.match(/\d+/g)?.map(Number);
+  if (bg && bg[0] < 125 && bg[3] !== 0) menu.dataset.theme = bg[2] > bg[0] + 8 ? "dim" : "dark";
   const h = document.createElement("strong");
   h.textContent = "@" + handle;
   menu.append(h);
@@ -150,7 +215,7 @@ function feedback(b: HTMLElement, handle: string, post: string, uid?: string) {
     id = key + "/" + post;
   const info = document.createElement("small");
   info.textContent = uid ? "ID " + uid : "未识别数字 ID，仅限本地过滤";
-  info.style.padding = "0 9px 6px";
+  if (opened.has(id)) menu.append(button("收起内容", collapse));
   menu.append(info);
   if (uid)
     menu.append(
@@ -189,12 +254,17 @@ function feedback(b: HTMLElement, handle: string, post: string, uid?: string) {
     button("始终显示此作者", () => edit(key, "allowed")),
   );
   if (Object.hasOwn(personal, key)) menu.append(button("恢复社区设置", () => edit(key, "auto")));
+  for (const item of menu.querySelectorAll("button"))
+    item.prepend(icon(item.textContent || "filter"));
   document.body.append(menu);
   const pos = b.getBoundingClientRect();
   menu.style.left =
     Math.max(6, Math.min(pos.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 6)) + "px";
-  menu.style.top =
-    Math.max(6, Math.min(pos.bottom + 4, innerHeight - menu.offsetHeight - 6)) + "px";
+  const top =
+    pos.bottom + 4 + menu.offsetHeight <= innerHeight
+      ? pos.bottom + 4
+      : pos.top - menu.offsetHeight - 4;
+  menu.style.top = Math.max(6, Math.min(top, innerHeight - menu.offsetHeight - 6)) + "px";
 }
 
 const severity: Record<Level, number> = {
@@ -210,7 +280,9 @@ function rule(key: string): Level {
 }
 
 function apply(article: HTMLElement) {
-  const old = article.querySelector<HTMLElement>(":scope > .xsf-bar");
+  const old = article.querySelector<HTMLElement>(
+    ":scope > .xsf-placeholder, .xsf-icon[data-version]",
+  );
   const author = resolveAuthor(article);
   if (!author) {
     old?.remove();
@@ -228,40 +300,60 @@ function apply(article: HTMLElement) {
     state === "blocked" ? "hide" : state === "allowed" ? "normal" : byPost ? single : authorLevel;
   const collapsed = (l === "hide" || l === "fold") && !opened.has(id);
   const version = [id, handle, state, l, collapsed, byPost, votes[id]].join(":");
+  const more = moreButton(article);
   article.classList.toggle("xsf-off", collapsed);
-  if (old?.dataset.version === version) return;
-  const bar = document.createElement("div");
-  bar.className = "xsf-bar";
-  bar.dataset.version = version;
-  bar.addEventListener("click", (e) => e.stopPropagation());
-  if (l !== "normal" || state === "allowed" || votes[id]) {
-    bar.classList.add("xsf-note");
-    const label = document.createElement("span");
-    const reason =
-      state === "blocked"
-        ? "个人屏蔽"
-        : state === "allowed"
-          ? "个人白名单"
-          : l === "normal"
-            ? ""
-            : (byPost ? "本条内容" : "作者") +
-              { warn: " · 可疑", fold: " · 已标记", hide: " · 屏蔽名单" }[l];
-    label.textContent = ["@" + handle, reason, votes[id] ? "已反馈 · " + votes[id] : ""]
-      .filter(Boolean)
-      .join("  ");
-    bar.append(label);
+  if (old?.dataset.version === version && (collapsed || old.nextElementSibling === more)) return;
+  old?.remove();
+  if (!collapsed && !more?.parentElement) return;
+
+  const reason =
+    state === "blocked"
+      ? "个人屏蔽"
+      : state === "allowed"
+        ? "个人白名单"
+        : l === "normal"
+          ? ""
+          : (byPost ? "本条内容" : "作者") + { warn: "可疑", fold: "已标记", hide: "已屏蔽" }[l];
+  const label = ["Slop Filter · 反馈", reason, votes[id]].filter(Boolean).join(" · ");
+  const trigger = button(label, (b) =>
+    feedback(b, handle, post, uid, () => {
+      opened.delete(id);
+      close();
+      apply(article);
+    }),
+  );
+  trigger.setAttribute("aria-label", label);
+  trigger.setAttribute("aria-haspopup", "dialog");
+  trigger.title = label;
+  trigger.className = "xsf-icon";
+  trigger.dataset.status = l === "warn" ? "warn" : reason || votes[id] ? "active" : "";
+  trigger.replaceChildren(icon("filter"));
+
+  if (!collapsed && more) {
+    trigger.dataset.version = version;
+    const styles = getComputedStyle(more);
+    trigger.style.setProperty("--xsf-muted", styles.color);
+    const height = more.offsetHeight;
+    if (height > 0 && height < 32) {
+      trigger.style.marginBlock = (height - 32) / 2 + "px";
+    }
+    more.before(trigger);
+    return;
   }
-  if (l === "hide" || l === "fold")
-    bar.append(
-      button(collapsed ? "展开" : "收起", () => {
-        if (collapsed) opened.add(id);
-        else opened.delete(id);
-        apply(article);
-      }),
-    );
-  bar.append(button("Slop Filter · 反馈", (b) => feedback(b, handle, post, uid)));
-  if (old) old.replaceWith(bar);
-  else article.prepend(bar);
+
+  const placeholder = document.createElement("div");
+  placeholder.dataset.version = version;
+  placeholder.className = "xsf-placeholder";
+  placeholder.addEventListener("click", (e) => e.stopPropagation());
+  const summary = document.createElement("span");
+  summary.textContent = "@" + handle + " · " + reason;
+  const expand = button("展开", () => {
+    opened.add(id);
+    apply(article);
+  });
+  expand.className = "xsf-expand";
+  placeholder.append(summary, expand, trigger);
+  article.append(placeholder);
 }
 
 function scan() {

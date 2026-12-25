@@ -17,27 +17,48 @@
     article {
       padding: 10px;
     }
+    .meta,
+    .tools {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .meta {
+      height: 20px;
+    }
+    .tools {
+      gap: 4px;
+    }
+    .tools > button:not(.xsf-icon) {
+      width: 32px;
+      height: 32px;
+      margin: -8px 0;
+      background: transparent;
+      border: none;
+      color: #71767b;
+    }
   </style>
   <h1>模拟 X 时间线</h1>
   <div role="article" data-href="/sample_one/status/9000000000000000001">
     <a href="/sample_one/status/9000000000000000001"></a>
     <article role="none">
-      <a href="/sample_one">@sample_one</a>
+      <div class="meta">
+        <a href="/sample_one">@sample_one</a>
+        <div class="tools"><button aria-label="更多">•••</button></div>
+      </div>
       <p>第一条内容</p>
       <div data-testid="quoteTweet"><a href="/quoted">@quoted</a> 引用内容</div>
     </article>
   </div>
   <div role="article" data-href="/sample_two/status/9000000000000000002">
     <article role="none">
-      <a href="/sample_two">@sample_two</a>
+      <div class="meta">
+        <a href="/sample_two">@sample_two</a>
+        <div class="tools"><button aria-label="更多">•••</button></div>
+      </div>
       <p>另一位作者的回复</p>
     </article>
   </div>
-  <article data-testid="tweet">
-    <a href="/sample_one">@sample_one</a>
-    <a href="/sample_one/status/9000000000000000003"><time>1小时前</time></a>
-    <p>旧版详情页</p>
-  </article>
   <script>
     const storage = new Map();
     window.unsafeWindow = window;
@@ -65,5 +86,9 @@
       };
     }
   </script>
-  <script src="/dist/slop-filter.user.js"></script>
+  <script>
+    const script = document.createElement("script");
+    script.src = "/dist/slop-filter.user.js?build=" + Date.now();
+    document.body.append(script);
+  </script>
 </html>

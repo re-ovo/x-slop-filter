@@ -1,6 +1,6 @@
 // The outer status link identifies the author. Never use a quoted tweet's
 // profile, a reply target, image filenames, or a numeric status ID as user ID.
-export const selector = '[role="article"][data-href], article[data-testid="tweet"]';
+export const selector = '[role="article"][data-href]';
 
 type Fiber = {
   stateNode?: unknown;
@@ -34,15 +34,8 @@ function authorId(root: HTMLElement, handle: string, post: string) {
 }
 
 export function resolveAuthor(root: HTMLElement) {
-  const link = root.querySelector("time")?.closest<HTMLAnchorElement>("a[href]");
-  const path =
-    root.getAttribute("data-href") ??
-    (link?.origin === location.origin &&
-    link.closest(selector) === root &&
-    !link.closest('[data-testid="quoteTweet"]')
-      ? link.pathname
-      : "");
-  const match = path.match(/^\/([a-z0-9_]{1,15})\/status\/([1-9]\d{0,19})\/?$/i);
+  const path = root.getAttribute("data-href");
+  const match = path?.match(/^\/([a-z0-9_]{1,15})\/status\/([1-9]\d{0,19})\/?$/i);
   if (!match) return;
   const handle = match[1].toLowerCase(),
     post = match[2];

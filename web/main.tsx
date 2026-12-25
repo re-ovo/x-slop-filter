@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Review, Manual, Post } from "../src/score";
+import { Icon, Mark, EmptyArt } from "./icons";
 import "./style.css";
 
 const status = { normal: "正常", warn: "可疑", fold: "折叠", hide: "屏蔽" };
@@ -68,7 +69,7 @@ function Dialog({ close, children }: { close: () => void; children: React.ReactN
     >
       <section>
         <button className="close" aria-label="关闭" onClick={close}>
-          ×
+          <Icon name="close" />
         </button>
         {children}
       </section>
@@ -244,187 +245,318 @@ function App() {
       a.handle.toLowerCase().includes(search.trim().replace(/^@/, "").toLowerCase()),
   );
 
+  const [sort, setSort] = useState("recent");
+  const [mobileNav, setMobileNav] = useState(false);
+  const [compact, setCompact] = useState(false);
+  const searchField = useRef<HTMLInputElement>(null);
+  const authenticated = !!data;
+  const icons = ["all", "review", "hide", "allow"] as const;
+
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (event.key === "Escape") setMobileNav(false);
+      if (
+        event.key !== "/" ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.target instanceof HTMLInputElement ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      event.preventDefault();
+      searchField.current?.focus();
+    }
+
+    document.addEventListener("keydown", shortcut);
+    return () => document.removeEventListener("keydown", shortcut);
+  }, []);
+
+  if (sort === "score") matches.sort((a, b) => b.score - a.score);
+  if (sort === "bad") matches.sort((a, b) => b.bad - a.bad);
+  const pages = Math.max(1, Math.ceil(matches.length / 20));
+
   return (
     <>
-      <header>
-        <nav>
-          <div className="logo">
-            <svg viewBox="0 0 36 36" width="36" height="36">
-              <rect width="36" height="36" rx="11" fill="#106853" />
-              {[12, 18, 24].map((y) => (
-                <path
-                  key={y}
-                  d={"M7 " + y + " c8 4 14 -7 22 -3"}
-                  stroke="#fff"
-                  fill="none"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                />
-              ))}
-            </svg>
+      <div
+        className={"workspace" + (compact ? " compact" : "") + (mobileNav ? " mobile-open" : "")}
+      >
+        {mobileNav && (
+          <button className="scrim" aria-label="关闭导航" onClick={() => setMobileNav(false)} />
+        )}
+        <aside>
+          <div className="brand">
+            <Mark />
             Slop Filter
           </div>
-          <div className="space" />
-          <button onClick={() => setHelp(true)}>过滤规则</button>
-        </nav>
-      </header>
-      <main>
-        <div className="lead">
-          <div>
-            <small className="eyebrow">
-              <i />
-              {data?.actor === "local" ? "本地开发" : data?.actor || "管理控制台"}
-            </small>
-            <h1>社区审核</h1>
-            <p>查看最近 90 天的反馈，管理时间线与回复中的过滤规则。</p>
-          </div>
-          <button disabled={!data} className="primary" onClick={() => setEditing("")}>
-            ＋ 管理账号
-          </button>
-        </div>
-        {error && (
-          <div className="notice" role="alert">
-            {error} <a href="/api/admin/login">管理员登录</a> <button onClick={reload}>重试</button>
-          </div>
-        )}
-        <div className="stats">
-          {filters.map((f, i) => (
-            <button
-              key={f}
-              aria-pressed={i === tab}
-              onClick={() => {
-                setTab(i);
-                setPage(0);
-              }}
-            >
-              <span>
-                <i />
+          <div className="caption">社区审核</div>
+          <nav aria-label="账号分类">
+            {filters.map((f, i) => (
+              <button
+                key={f}
+                aria-pressed={i === tab}
+                onClick={() => {
+                  setTab(i);
+                  setPage(0);
+                  setMobileNav(false);
+                }}
+              >
+                <Icon name={icons[i]} size={17} />
                 {f}
-              </span>
-              <strong>{data ? groups[i].length : "—"}</strong>
+                <span className="count">{data ? groups[i].length : "—"}</span>
+              </button>
+            ))}
+          </nav>
+          <div className="separator" />
+          <button
+            className="rules"
+            onClick={() => {
+              setMobileNav(false);
+              setHelp(true);
+            }}
+          >
+            <Icon name="rules" size={17} />
+            过滤规则
+          </button>
+          <div className="identity">
+            <span className="avatar">
+              {data?.actor === "local"
+                ? "L"
+                : data?.actor.slice(0, 1).toUpperCase() || <Icon name="lock" />}
+            </span>
+            <div>
+              <strong>
+                {data?.actor === "local" ? "本地开发" : authenticated ? "管理员" : "未登录"}
+              </strong>
+              <small>
+                {data?.actor === "local" ? "localhost" : data?.actor || "Cloudflare Access"}
+              </small>
+            </div>
+          </div>
+        </aside>
+        <main>
+          <header>
+            <button
+              className="icon toggle"
+              title="切换侧栏"
+              aria-label="切换侧栏"
+              onClick={() =>
+                window.matchMedia("(max-width: 760px)").matches
+                  ? setMobileNav(!mobileNav)
+                  : setCompact(!compact)
+              }
+            >
+              <Icon name="panel" size={18} />
             </button>
-          ))}
-        </div>
-        <div className="list">
-          <div className="tools">
-            <h2>{filters[tab]}</h2>
+            <span className="crumb">社区审核</span>
+            <Icon name="next" size={13} />
+            <h1>{filters[tab]}</h1>
             <div className="space" />
-            <input
-              type="search"
-              placeholder="搜索用户名或 ID"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(0);
-              }}
-            />
-            <button className="refresh" aria-label="刷新" disabled={busy} onClick={reload}>
-              ↻
+            <button
+              className="icon"
+              disabled={busy}
+              onClick={reload}
+              aria-label="刷新"
+              title="刷新"
+            >
+              <Icon name="refresh" />
             </button>
-          </div>
-          <div className="scroll">
-            <table>
-              <thead>
-                <tr>
-                  {[
-                    "账号",
-                    "举报 / 正常",
-                    "涉及内容",
-                    "举报天数",
-                    "Wilson 评分",
-                    "当前状态",
-                    "最近更新",
-                    "",
-                  ].map((h) => (
-                    <th key={h}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {matches.slice(page * 20, page * 20 + 20).map((a) => (
-                  <tr key={a.uid}>
-                    <td>
-                      <button className="user" onClick={() => setEditing(a.uid)}>
-                        {a.handle ? "@" + a.handle : "查看账号"}
-                      </button>
-                      <small className="uid">{a.uid}</small>
-                    </td>
-                    <td>
-                      {a.bad} <span>/ {a.good}</span>
-                    </td>
-                    <td>{a.posts} 条</td>
-                    <td>{a.days} 天</td>
-                    <td>
-                      <div className="bar">
-                        <div style={{ width: a.score + "%" }} />
-                      </div>
-                      {a.score.toFixed(1)}
-                    </td>
-                    <td>
-                      <Badge a={a} />
-                    </td>
-                    <td>
-                      <small>{date(a.updated)}</small>
-                    </td>
-                    <td>
-                      <button className="link" onClick={() => setEditing(a.uid)}>
-                        审核 →
-                      </button>
-                    </td>
+            <button disabled={!authenticated} className="primary" onClick={() => setEditing("")}>
+              <Icon name="plus" />
+              管理账号
+            </button>
+          </header>
+          {authenticated && (
+            <div className="toolbar">
+              <label className="search">
+                <Icon name="search" size={17} />
+                <input
+                  ref={searchField}
+                  type="search"
+                  aria-label="搜索用户名或 ID"
+                  placeholder="搜索用户名或 ID"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(0);
+                  }}
+                />
+                {!search && <kbd>/</kbd>}
+              </label>
+              <div className="space" />
+              <span className="period">
+                <Icon name="calendar" />
+                最近 90 天
+              </span>
+              <label className="sort">
+                <Icon name="sort" size={14} />
+                <select
+                  aria-label="排序"
+                  value={sort}
+                  onChange={(e) => {
+                    setSort(e.target.value);
+                    setPage(0);
+                  }}
+                >
+                  <option value="recent">最近更新</option>
+                  <option value="score">评分最高</option>
+                  <option value="bad">举报最多</option>
+                </select>
+                <Icon name="down" size={13} />
+              </label>
+            </div>
+          )}
+          {error && data && (
+            <div role="alert" className="notice">
+              {error} <a href="/api/admin/login">重新登录</a>
+            </div>
+          )}
+          {authenticated && (
+            <div className="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    {[
+                      "账号",
+                      "状态",
+                      "Wilson 评分",
+                      "举报 / 正常",
+                      "涉及内容",
+                      "举报天数",
+                      "最近更新",
+                      "",
+                    ].map((h) => (
+                      <th key={h}>{h}</th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {matches.slice(page * 20, page * 20 + 20).map((a) => (
+                    <tr key={a.uid}>
+                      <td>
+                        <button className="user" onClick={() => setEditing(a.uid)}>
+                          <span className="avatar">{a.handle[0]?.toUpperCase() || "#"}</span>
+                          <span>
+                            {a.handle ? "@" + a.handle : "查看账号"}
+                            <small className="uid">{a.uid}</small>
+                          </span>
+                        </button>
+                      </td>
+                      <td>
+                        <Badge a={a} />
+                      </td>
+                      <td>
+                        <span className="meter">
+                          <span style={{ width: a.score + "%" }} />
+                        </span>
+                        {a.score.toFixed(1)}
+                      </td>
+                      <td>
+                        {a.bad} <small>/ {a.good}</small>
+                      </td>
+                      <td>{a.posts} 条</td>
+                      <td>{a.days} 天</td>
+                      <td>
+                        <small>{date(a.updated)}</small>
+                      </td>
+                      <td>
+                        <button
+                          className="icon"
+                          aria-label={"审核 " + (a.handle || a.uid)}
+                          onClick={() => setEditing(a.uid)}
+                        >
+                          <Icon name="next" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           {!matches.length && (
             <div className="empty">
-              <svg
-                width="62"
-                height="52"
-                viewBox="0 0 62 52"
-                fill="none"
-                stroke="#52917d"
-                strokeWidth="1.7"
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              >
-                <path d="M7 30 17 8h28l10 22v13H7Z" fill="#f3faf6" />
-                <path d="M7 30h15q9 13 18 0h15M23 16h16M20 22h17" />
-              </svg>
-              <h2>
-                {busy
-                  ? "加载中…"
-                  : error
-                    ? "暂时无法读取名单"
-                    : search
-                      ? "没有匹配的账号"
-                      : tab || all.length
-                        ? "暂无相关账号"
-                        : "还没有反馈"}
-              </h2>
-              {!busy && !error && (
-                <p>
-                  {search
-                    ? "试试其他用户名。"
-                    : tab || all.length
-                      ? "符合条件的账号会显示在这里。"
-                      : "安装脚本后，点击推文上的「Slop Filter · 反馈」即可提交第一票。"}
-                </p>
+              <EmptyArt />
+              {error && !data ? (
+                <>
+                  <h2>登录社区审核后台</h2>
+                  <p>通过 Cloudflare Access 验证管理员身份。</p>
+                  <a className="primary" href="/api/admin/login">
+                    <Icon name="lock" />
+                    管理员登录
+                  </a>
+                  <button onClick={reload}>重新加载</button>
+                </>
+              ) : (
+                <>
+                  <h2>
+                    {busy
+                      ? "加载中…"
+                      : search
+                        ? "没有匹配的账号"
+                        : ["还没有反馈", "没有待复核的账号", "暂无屏蔽账号", "白名单为空"][tab]}
+                  </h2>
+                  {!busy && (
+                    <>
+                      <p>
+                        {search
+                          ? "试试其他用户名或数字 ID。"
+                          : [
+                              "在 X 帖子右上角点击漏斗图标，提交第一条反馈。",
+                              "需要复核的账号会显示在这里。",
+                              "自动屏蔽和手动屏蔽的账号会显示在这里。",
+                              "手动放行的账号会显示在这里。",
+                            ][tab]}
+                      </p>
+                      {search ? (
+                        <button
+                          className="secondary"
+                          onClick={() => {
+                            setSearch("");
+                            setPage(0);
+                          }}
+                        >
+                          清除搜索
+                        </button>
+                      ) : (
+                        <button className="secondary" onClick={() => setHelp(true)}>
+                          <Icon name="rules" />
+                          查看过滤规则
+                        </button>
+                      )}
+                    </>
+                  )}
+                </>
               )}
             </div>
           )}
-          <footer>
-            <span>共 {matches.length} 个账号</span>
-            <div className="space" />
-            <button disabled={!page} onClick={() => setPage(page - 1)}>
-              上一页
-            </button>
-            <button disabled={matches.length <= (page + 1) * 20} onClick={() => setPage(page + 1)}>
-              下一页
-            </button>
-          </footer>
-        </div>
-      </main>
+          {authenticated && (
+            <footer>
+              <span>共 {matches.length} 个账号</span>
+              <div className="space" />
+              <span>
+                {page + 1} / {pages}
+              </span>
+              <button
+                className="icon"
+                aria-label="上一页"
+                disabled={!page}
+                onClick={() => setPage(page - 1)}
+              >
+                <Icon name="prev" />
+              </button>
+              <button
+                className="icon"
+                aria-label="下一页"
+                disabled={page + 1 >= pages}
+                onClick={() => setPage(page + 1)}
+              >
+                <Icon name="next" />
+              </button>
+            </footer>
+          )}
+        </main>
+      </div>
       {editing !== undefined && (
         <Editor
           initial={editing}
