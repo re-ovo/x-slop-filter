@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh">
+  <meta charset="UTF-8" />
+  <title>Slop Filter · 本地页面测试</title>
+  <style>
+    body {
+      max-width: 580px;
+      margin: 60px auto;
+      font: 16px system-ui;
+    }
+    [role="article"] {
+      margin: 10px;
+      border: 1px solid #ccc;
+      padding: 12px;
+      position: relative;
+    }
+    article {
+      padding: 10px;
+    }
+  </style>
+  <h1>模拟 X 时间线</h1>
+  <div role="article" data-href="/sample_one/status/9000000000000000001">
+    <a href="/sample_one/status/9000000000000000001"></a>
+    <article role="none">
+      <a href="/sample_one">@sample_one</a>
+      <p>第一条内容</p>
+      <div data-testid="quoteTweet"><a href="/quoted">@quoted</a> 引用内容</div>
+    </article>
+  </div>
+  <div role="article" data-href="/sample_two/status/9000000000000000002">
+    <article role="none">
+      <a href="/sample_two">@sample_two</a>
+      <p>另一位作者的回复</p>
+    </article>
+  </div>
+  <article data-testid="tweet">
+    <a href="/sample_one">@sample_one</a>
+    <a href="/sample_one/status/9000000000000000003"><time>1小时前</time></a>
+    <p>旧版详情页</p>
+  </article>
+  <script>
+    const storage = new Map();
+    window.unsafeWindow = window;
+    window.GM_getValue = (k, v) => storage.get(k) ?? v;
+    window.GM_setValue = (k, v) => storage.set(k, v);
+    window.GM_registerMenuCommand = (name, fn) => {
+      const b = document.createElement("button");
+      b.textContent = name;
+      b.onclick = fn;
+      document.body.append(b);
+    };
+    window.GM_xmlhttpRequest = (o) =>
+      fetch(o.url, { method: o.method, body: o.data, headers: o.headers })
+        .then(async (r) => o.onload({ status: r.status, responseText: await r.text() }))
+        .catch(o.onerror);
+    for (const a of document.querySelectorAll('article a[href^="/sample_"]')) {
+      a.__reactFiber$test = {
+        return: {
+          memoizedProps: {
+            user: {
+              rest_id: a.pathname === "/sample_one" ? "1000000000000000001" : "1000000000000000002",
+            },
+          },
+        },
+      };
+    }
+  </script>
+  <script src="/dist/slop-filter.user.js"></script>
+</html>
