@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { identity } from "./auth";
-import { level, review, score, type Account, type Post } from "./score";
+import { limits, postLevel, review, type Account, type Post } from "./score";
 
 type Input = {
   uid: string;
@@ -109,10 +109,14 @@ app.get("/api/list", async (c) => {
   }
   const db = c.env.DB;
   const [authors, posts] = await db.batch([
-    db.prepare("SELECT * FROM author_stats WHERE manual='blocked' OR (manual='auto' AND bad>=3)"),
-    db.prepare(
-      "SELECT p.* FROM post_stats p JOIN accounts a USING(uid) WHERE a.manual='auto' AND p.bad>=3",
-    ),
+    db
+      .prepare("SELECT * FROM author_stats WHERE manual='blocked' OR (manual='auto' AND bad>=?)")
+      .bind(limits.warn),
+    db
+      .prepare(
+        "SELECT p.* FROM post_stats p JOIN accounts a USING(uid) WHERE a.manual='auto' AND p.bad>=?",
+      )
+      .bind(limits.warn),
   ]);
   const rules: Record<string, string> = Object.create(null);
   for (const row of authors.results) {
@@ -121,7 +125,7 @@ app.get("/api/list", async (c) => {
   }
   for (const row of posts.results) {
     const p = row as Post;
-    const l = level(score(p));
+    const l = postLevel(p);
     if (l !== "normal") rules[p.uid + "/" + p.post] = l;
   }
   const res = Response.json(

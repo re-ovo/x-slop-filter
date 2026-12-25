@@ -394,21 +394,6 @@ tbody tr:hover {
   border-color: #ee8282;
   background: #ee8282;
 }
-.meter {
-  display: inline-block;
-  vertical-align: middle;
-  width: 44px;
-  height: 4px;
-  background: #32333a;
-  margin-right: 10px;
-  border-radius: 3px;
-  overflow: hidden;
-}
-.meter span {
-  display: block;
-  height: 100%;
-  background: #938bff;
-}
 .empty {
   display: flex;
   flex: 1;

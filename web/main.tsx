@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Review, Manual, Post } from "../src/score";
+import { limits, type Review, type Manual, type Post } from "../src/score";
 import { Icon, Mark, EmptyArt } from "./icons";
 import "./style.css";
 
@@ -52,6 +52,7 @@ function Badge({ a }: { a: Review }) {
   return (
     <span className={"badge " + a.level}>
       {a.manual === "auto" ? status[a.level] : "手动" + (a.manual === "allowed" ? "放行" : "屏蔽")}
+      {a.manual === "auto" && a.disputed && " · 有争议"}
     </span>
   );
 }
@@ -235,7 +236,7 @@ function App() {
   const all = data?.accounts || [];
   const groups = [
     all,
-    all.filter((a) => a.level === "warn" || a.level === "fold"),
+    all.filter((a) => a.manual === "auto" && (a.level !== "normal" || a.disputed)),
     all.filter((a) => a.level === "hide"),
     all.filter((a) => a.manual === "allowed"),
   ];
@@ -245,7 +246,8 @@ function App() {
       a.handle.toLowerCase().includes(search.trim().replace(/^@/, "").toLowerCase()),
   );
 
-  const [sort, setSort] = useState("recent");
+  const [chosenSort, setSort] = useState<string>();
+  const sort = chosenSort ?? (tab === 1 ? "bad" : "recent");
   const [mobileNav, setMobileNav] = useState(false);
   const [compact, setCompact] = useState(false);
   const searchField = useRef<HTMLInputElement>(null);
@@ -272,8 +274,8 @@ function App() {
     return () => document.removeEventListener("keydown", shortcut);
   }, []);
 
-  if (sort === "score") matches.sort((a, b) => b.score - a.score);
   if (sort === "bad") matches.sort((a, b) => b.bad - a.bad);
+  if (sort === "good") matches.sort((a, b) => b.good - a.good);
   const pages = Math.max(1, Math.ceil(matches.length / 20));
 
   return (
@@ -399,8 +401,8 @@ function App() {
                   }}
                 >
                   <option value="recent">最近更新</option>
-                  <option value="score">评分最高</option>
                   <option value="bad">举报最多</option>
+                  <option value="good">误判反馈最多</option>
                 </select>
                 <Icon name="down" size={13} />
               </label>
@@ -416,18 +418,11 @@ function App() {
               <table>
                 <thead>
                   <tr>
-                    {[
-                      "账号",
-                      "状态",
-                      "Wilson 评分",
-                      "举报 / 正常",
-                      "涉及内容",
-                      "举报天数",
-                      "最近更新",
-                      "",
-                    ].map((h) => (
-                      <th key={h}>{h}</th>
-                    ))}
+                    {["账号", "状态", "举报 / 正常", "涉及内容", "举报天数", "最近更新", ""].map(
+                      (h) => (
+                        <th key={h}>{h}</th>
+                      ),
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -444,12 +439,6 @@ function App() {
                       </td>
                       <td>
                         <Badge a={a} />
-                      </td>
-                      <td>
-                        <span className="meter">
-                          <span style={{ width: a.score + "%" }} />
-                        </span>
-                        {a.score.toFixed(1)}
                       </td>
                       <td>
                         {a.bad} <small>/ {a.good}</small>
@@ -504,7 +493,7 @@ function App() {
                           : [
                               "在 X 帖子右上角点击漏斗图标，提交第一条反馈。",
                               "需要复核的账号会显示在这里。",
-                              "自动屏蔽和手动屏蔽的账号会显示在这里。",
+                              "手动屏蔽的账号会显示在这里。",
                               "手动放行的账号会显示在这里。",
                             ][tab]}
                       </p>
@@ -572,12 +561,18 @@ function App() {
           <h2>过滤规则</h2>
           <h3>社区投票</h3>
           <p>
-            单条内容与作者独立计分。每个安装标识对每条内容保留一票，作者只计该标识最近一票。撤销后自动回退。
+            单条内容与作者独立计票。每个安装标识对每条内容保留一票，作者只计该标识最近一票。撤销后自动回退。
           </p>
-          <h3>Wilson 评分</h3>
+          <h3>自动处理</h3>
           <p>
-            低于 40 正常显示，40 起提示，60 起折叠，75 起屏蔽。屏蔽作者还需要至少 15 票，举报覆盖 5
-            条内容和 3 个 UTC 日期。
+            {limits.warn} 人举报起提示。单条内容满 {limits.post} 人举报后折叠；作者需要{" "}
+            {limits.author.voters} 人举报，并覆盖 {limits.author.posts} 条内容和{" "}
+            {limits.author.days} 个 UTC 日期。屏蔽只能由管理员决定。
+          </p>
+          <h3>误判反馈</h3>
+          <p>
+            “正常内容”达到 {limits.dispute.votes} 票且占比不低于 {limits.dispute.share * 100}%
+            时降低一级，并将作者列入待复核；不少于举报数时恢复正常显示。
           </p>
           <h3>优先顺序</h3>
           <p>

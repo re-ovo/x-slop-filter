@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { applyD1Migrations } from "cloudflare:test";
 import { beforeAll, expect, it } from "vite-plus/test";
-import { review, score } from "../src/score";
+import { disputed, postLevel, review } from "../src/score";
 
 declare const TEST_MIGRATIONS: Parameters<typeof applyD1Migrations>[1];
 
@@ -32,8 +32,7 @@ beforeAll(async () => {
   await applyD1Migrations(env.DB, TEST_MIGRATIONS);
 });
 
-it("limits small samples and checks author evidence", () => {
-  expect(score({ bad: 1, good: 0 })).toBeCloseTo(20.65, 1);
+it("folds on independent reports and leaves hiding to administrators", () => {
   const a = {
     bad: 15,
     good: 0,
@@ -44,11 +43,28 @@ it("limits small samples and checks author evidence", () => {
     uid,
     updated: 1,
   };
-  expect(review(a).level).toBe("hide");
-  expect(review({ ...a, days: 2 }).level).toBe("fold");
-  expect(review({ ...a, posts: 4 }).level).toBe("fold");
-  expect(review({ ...a, bad: 14 }).level).toBe("fold");
+  expect(review(a).level).toBe("fold");
+  expect(review({ ...a, bad: 5000, posts: 900, days: 90 }).level).toBe("fold");
+  expect(review({ ...a, days: 2 }).level).toBe("warn");
+  expect(review({ ...a, posts: 4 }).level).toBe("warn");
+  expect(review({ ...a, bad: 14 }).level).toBe("warn");
+  expect(review({ ...a, bad: 2 }).level).toBe("normal");
   expect(review({ ...a, manual: "allowed" }).level).toBe("normal");
+  expect(review({ ...a, bad: 0, manual: "blocked" }).level).toBe("hide");
+  expect(postLevel({ bad: 2, good: 0 })).toBe("normal");
+  expect(postLevel({ bad: 9, good: 0 })).toBe("warn");
+  expect(postLevel({ bad: 10, good: 0 })).toBe("fold");
+});
+
+it("lowers contested content by one level and flags it for review", () => {
+  expect(postLevel({ bad: 10, good: 3 })).toBe("fold");
+  expect(postLevel({ bad: 10, good: 4 })).toBe("warn");
+  expect(postLevel({ bad: 10, good: 10 })).toBe("normal");
+  expect(postLevel({ bad: 9, good: 3 })).toBe("normal");
+  expect(postLevel({ bad: 3, good: 2 })).toBe("warn");
+  expect(disputed({ bad: 10, good: 3 })).toBe(false);
+  expect(disputed({ bad: 10, good: 4 })).toBe(true);
+  expect(disputed({ bad: 0, good: 9 })).toBe(false);
 });
 
 it("rejects invalid input and unauthenticated administration", async () => {
@@ -99,16 +115,16 @@ it("keeps overrides separate, excludes expired votes, and writes an audit trail"
     ),
   );
   expect(await rules()).toMatchObject({
-    [id]: "fold",
-    [id + "/" + post]: "hide",
+    [id]: "warn",
+    [id + "/" + post]: "fold",
   });
   for (const manual of ["blocked", "allowed", "auto"]) {
     expect((await send("admin/override", { uid: id, manual })).status).toBe(200);
     const list = await rules();
     expect(list[id]).toBe(
-      manual === "allowed" ? undefined : manual === "blocked" ? "hide" : "fold",
+      manual === "allowed" ? undefined : manual === "blocked" ? "hide" : "warn",
     );
-    expect(list[id + "/" + post]).toBe(manual === "auto" ? "hide" : undefined);
+    expect(list[id + "/" + post]).toBe(manual === "auto" ? "fold" : undefined);
   }
   expect(
     await env.DB.prepare("SELECT count(*) AS n FROM audit WHERE uid=?").bind(id).first("n"),
