@@ -28,4 +28,6 @@ bun run dev
 
 打开[模拟时间线](http://127.0.0.1:5173/test/fixture.html)或[管理后台](http://127.0.0.1:5173/)。在 X 上调试时，将 `dist/slop-filter.user.js` 导入油猴，暂时禁用正式版。
 
-提交前运行 `bun run check` 和 `bun run test`。推送 `vX.Y.Z` 标签会触发脚本发布，Worker 需单独部署。
+提交前运行 `bun run check` 和 `bun run test`。推送 `vX.Y.Z` 标签会触发脚本发布。
+
+Worker 需单独部署：将 `.env.example` 复制为 `.env.production` 并填写，再运行 `bun run deploy`。缺少任何一项都会中止部署。新增迁移文件时，先运行 `bunx cf d1 migrations apply <D1_ID>` 更新线上数据库。

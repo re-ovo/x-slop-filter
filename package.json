@@ -3,10 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "db:local": "bun scripts/local-db.mjs",
+    "db:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000000001 --local",
     "script": "bun scripts/bundle.mjs",
     "dev": "bun run db:local && bun run script && cf dev",
-    "build": "cf build",
+    "build": "cf build --mode check",
     "deploy": "cf deploy",
     "check": "bun run format:check && bun run lint && bun run typecheck",
     "test": "vp test run && bun scripts/test-bundle.mjs",
